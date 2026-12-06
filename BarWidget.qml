@@ -7,7 +7,7 @@ import qs.Ui
 
 BarWidget {
   id: root
-  moduleName: "olol.songrec"
+  moduleName: "inaolol.songrec"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -174,7 +174,7 @@ BarWidget {
     active: root.isPrimary
     sourceComponent: Item {
       IpcHandler {
-        target: "olol.songrec"
+        target: "inaolol.songrec"
         function listen(): string {
           root.toggleListen("speakers")
           return root.listening ? "listening" : "stopped"

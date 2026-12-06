@@ -16,24 +16,17 @@ Opening the SongRec window every time a song catches your ear gets old fast. Thi
 ## Requirements
 
 - [SongRec](https://github.com/marin-m/SongRec): `sudo pacman -S songrec`
-- `python3`, `pactl`, and `wl-copy` (all present on a standard Omarchy install)
 
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/<your-username>/omarchy-songrec.git --enable
-```
-
-If you cloned it locally first:
-
-```bash
-omarchy plugin add ~/Projects/omarchy-songrec --enable
+omarchy plugin add https://github.com/Inaolol/omarchy-songrec.git --enable
 ```
 
 Put it on the bar if it is not already placed:
 
 ```bash
-omarchy bar put olol.songrec --section right
+omarchy bar put inaolol.songrec --section right
 ```
 
 ## Keybinding
@@ -41,7 +34,7 @@ omarchy bar put olol.songrec --section right
 Add a binding in `~/.config/hypr/bindings.lua` and run `hyprctl reload`:
 
 ```lua
-o.bind("ALT + M", "Identify music (SongRec)", "omarchy-shell olol.songrec listen")
+o.bind("ALT + M", "Identify music (SongRec)", "omarchy-shell inaolol.songrec listen")
 ```
 
 Press `Alt + M` once to start listening on your speakers, and press it again to cancel.
@@ -58,10 +51,10 @@ Press `Alt + M` once to start listening on your speakers, and press it again to 
 You can drive the plugin from scripts or extra bindings through `omarchy-shell`:
 
 ```bash
-omarchy-shell olol.songrec listen      # toggle speaker recognition
-omarchy-shell olol.songrec listenMic   # toggle microphone recognition
-omarchy-shell olol.songrec toggle      # toggle the popup card
-omarchy-shell olol.songrec state       # prints idle, listening:speakers, or listening:mic
+omarchy-shell inaolol.songrec listen      # toggle speaker recognition
+omarchy-shell inaolol.songrec listenMic   # toggle microphone recognition
+omarchy-shell inaolol.songrec toggle      # toggle the popup card
+omarchy-shell inaolol.songrec state       # prints idle, listening:speakers, or listening:mic
 ```
 
 ## License

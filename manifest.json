@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "olol.songrec",
+  "id": "inaolol.songrec",
   "name": "SongRec",
   "version": "1.0.0",
-  "author": "olol",
+  "author": "Inaolol",
   "description": "Identify playing music with SongRec, screen-edge listening glow, and YouTube Music playback",
   "kinds": ["bar-widget"],
   "entryPoints": {

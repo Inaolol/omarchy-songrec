@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SongRec CLI wrapper for the olol.songrec Omarchy shell plugin."""
+"""SongRec CLI wrapper for the inaolol.songrec Omarchy shell plugin."""
 
 import argparse
 import json
