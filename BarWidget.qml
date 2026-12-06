@@ -8,11 +8,15 @@ import qs.Ui
 BarWidget {
   id: root
   moduleName: "inaolol.songrec"
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: root.vertical ? root.barSize : button.implicitWidth
+  implicitHeight: root.vertical ? button.implicitHeight : root.barSize
 
   readonly property string pluginDir: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "")).replace(/\/$/, "")
-  readonly property bool isPrimary: !root.bar || !root.bar.screen || Quickshell.screens.length <= 1 || root.bar.screen === Quickshell.screens[0]
+  readonly property bool isPrimary: {
+    if (!root.bar || typeof root.bar.moduleWidgets !== "function") return true
+    var peers = root.bar.moduleWidgets(root.moduleName)
+    return !peers || peers.length === 0 || peers[0] === root
+  }
 
   property bool popupOpen: false
   property bool listening: false
