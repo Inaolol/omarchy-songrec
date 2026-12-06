@@ -4,6 +4,8 @@ An Omarchy shell plugin for identifying playing music with [SongRec](https://git
 
 Opening the SongRec window every time a song catches your ear gets old fast. This plugin puts a small icon in your Omarchy bar and lets you trigger recognition from a keybinding. While it listens, a pulsing accent glow wraps the edges of your screen so you know it is running without getting in the way of your clicks. When SongRec matches a track, a popup opens with the cover art, title, artist, and a Play button that searches the song directly in your YouTube Music webapp.
 
+![SongRec popup preview](preview.png)
+
 ## What it does
 
 - Listens to your current system audio output by reading the default PipeWire or PulseAudio sink monitor via `pactl`, so switching to headphones or Bluetooth still works.
@@ -58,6 +60,14 @@ omarchy-shell inaolol.songrec listenMic   # toggle microphone recognition
 omarchy-shell inaolol.songrec toggle      # toggle the popup card
 omarchy-shell inaolol.songrec state       # prints idle, listening:speakers, or listening:mic
 ```
+
+## Remove
+
+```bash
+omarchy plugin remove inaolol.songrec
+```
+
+If you added the keybinding, delete the `ALT + M` line from `~/.config/hypr/bindings.lua` and run `hyprctl reload`. Saved recognition history lives in `~/.local/state/omarchy/songrec-history.json` and can be deleted if you want a clean slate.
 
 ## License
 
