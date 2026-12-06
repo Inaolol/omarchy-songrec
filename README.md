@@ -17,7 +17,7 @@ Opening the SongRec window every time a song catches your ear gets old fast. Thi
 
 ## Requirements
 
-- [SongRec](https://github.com/marin-m/SongRec): `sudo pacman -S songrec`
+- [SongRec](https://github.com/marin-m/SongRec): open the Omarchy menu and go to **Install > Package > songrec**
 
 ## Install
 

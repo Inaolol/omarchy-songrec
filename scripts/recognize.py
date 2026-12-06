@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -50,7 +51,7 @@ def safe_https_url(value):
 
 def load_history():
     try:
-        if not HISTORY_FILE.exists():
+        if not HISTORY_FILE.exists() or HISTORY_FILE.is_symlink() or not HISTORY_FILE.is_file():
             return []
         data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
         if not isinstance(data, list):
@@ -72,11 +73,31 @@ def load_history():
 
 
 def save_history(items):
+    tmp_path = None
     try:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = HISTORY_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(items[:MAX_HISTORY], ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(HISTORY_FILE)
+        if HISTORY_FILE.is_symlink():
+            return
+        payload = json.dumps(items[:MAX_HISTORY], ensure_ascii=False, indent=2)
+        fd, tmp_path = tempfile.mkstemp(
+            prefix=".songrec-history-",
+            suffix=".tmp",
+            dir=str(STATE_DIR),
+        )
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_path, HISTORY_FILE)
+            tmp_path = None
+        finally:
+            if tmp_path is not None:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
     except Exception:
         pass
 
@@ -153,9 +174,11 @@ def main():
         return 0
 
     device = resolve_device(args.source)
-    cmd = ["songrec", "recognize", "-j"]
-    if device:
-        cmd.extend(["-d", device])
+    if not device:
+        label = "speakers monitor" if args.source == "speakers" else "microphone"
+        print(json.dumps({"ok": False, "error": f"Could not resolve default {label} device"}, ensure_ascii=False))
+        return 0
+    cmd = ["songrec", "recognize", "-j", "-d", device]
 
     try:
         _child_proc = subprocess.Popen(
