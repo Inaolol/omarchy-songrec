@@ -23,10 +23,10 @@ Opening the SongRec window every time a song catches your ear gets old fast. Thi
 omarchy plugin add https://github.com/Inaolol/omarchy-songrec.git --enable
 ```
 
-Put it on the bar if it is not already placed:
+Put it in the bar tray if it is not already placed:
 
 ```bash
-omarchy bar put inaolol.songrec --section right
+omarchy bar put inaolol.songrec --section tray
 ```
 
 ## Keybinding
@@ -40,6 +40,8 @@ o.bind("ALT + M", "Identify music (SongRec)", "omarchy-shell inaolol.songrec lis
 Press `Alt + M` once to start listening on your speakers, and press it again to cancel.
 
 ## Usage
+
+The icon lives in the collapsible tray (`<`) by default so it stays out of the way until you need it. To keep it visible on the main bar instead, run `omarchy bar move inaolol.songrec --section right`.
 
 - **Left-click the bar icon.** Open or close the popup card. Inside the popup, click **Speakers** to listen to system audio or the **Microphone** icon to listen to your mic.
 - **Right-click the bar icon.** Start or cancel listening on system audio without opening the popup first.

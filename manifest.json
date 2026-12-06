@@ -14,6 +14,6 @@
     "description": "Identify playing music from speakers or microphone and open in YouTube Music",
     "category": "Media",
     "allowMultiple": false,
-    "defaultSection": "right"
+    "defaultSection": "tray"
   }
 }
