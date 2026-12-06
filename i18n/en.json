@@ -1,0 +1,18 @@
+{
+  "title": "SongRec",
+  "tooltip.idle": "SongRec — Click for popup, right-click or Alt+M to listen",
+  "tooltip.listening.speakers": "SongRec — Listening to speakers… (click or Alt+M to cancel)",
+  "tooltip.listening.mic": "SongRec — Listening to microphone… (click or Alt+M to cancel)",
+  "source.speakers": "Speakers",
+  "source.mic": "Mic",
+  "status.listening.speakers": "Listening to speakers…",
+  "status.listening.mic": "Listening to microphone…",
+  "status.empty": "Press Alt+M or pick Speakers / Mic to identify a song.",
+  "action.play": "Play",
+  "action.copy": "Copy",
+  "action.copied": "Copied",
+  "action.stop": "Stop",
+  "section.recent": "Recent",
+  "tooltip.speakers": "Listen to system audio (speakers)",
+  "tooltip.mic": "Listen to microphone"
+}

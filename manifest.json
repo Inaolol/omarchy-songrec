@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "olol.songrec",
+  "name": "SongRec",
+  "version": "1.0.0",
+  "author": "olol",
+  "description": "Identify playing music with SongRec, screen-edge listening glow, and YouTube Music playback",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "SongRec",
+    "description": "Identify playing music from speakers or microphone and open in YouTube Music",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

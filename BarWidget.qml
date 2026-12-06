@@ -1,0 +1,479 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+
+BarWidget {
+  id: root
+  moduleName: "olol.songrec"
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
+  readonly property string pluginDir: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "")).replace(/\/$/, "")
+  readonly property bool isPrimary: !root.bar || !root.bar.screen || Quickshell.screens.length <= 1 || root.bar.screen === Quickshell.screens[0]
+
+  property bool popupOpen: false
+  property bool listening: false
+  property string listenSource: "speakers"
+  property var currentTrack: null
+  property var history: []
+  property string errorMessage: ""
+  property bool copied: false
+  property bool _cancelled: false
+  property string _pendingSource: ""
+
+  function close() {
+    popupOpen = false
+  }
+
+  function toggleListen(source) {
+    var targetSource = source === "mic" ? "mic" : "speakers"
+    if (root.listening) {
+      if (root.listenSource === targetSource) {
+        cancelListening()
+      } else {
+        root._pendingSource = targetSource
+        cancelListening()
+      }
+      return
+    }
+    startListening(targetSource)
+  }
+
+  function startListening(source) {
+    if (root.pluginDir === "" || recognizeProcess.running) return
+    root._cancelled = false
+    root._pendingSource = ""
+    root.listenSource = source === "mic" ? "mic" : "speakers"
+    root.errorMessage = ""
+    root.popupOpen = false
+    root.listening = true
+    recognizeProcess.command = [
+      "python3",
+      root.pluginDir + "/scripts/recognize.py",
+      "--source",
+      root.listenSource,
+      "--timeout",
+      "18"
+    ]
+    recognizeProcess.running = true
+  }
+
+  function cancelListening() {
+    if (!recognizeProcess.running) {
+      root.listening = false
+      return
+    }
+    root._cancelled = true
+    recognizeProcess.running = false
+    root.listening = false
+  }
+
+  function openInYouTubeMusic(track) {
+    if (!track || !track.youtubeMusicUrl) return
+    var url = String(track.youtubeMusicUrl)
+    if (url.indexOf("https://") !== 0) return
+    launchProcess.command = ["omarchy-launch-webapp", url]
+    launchProcess.running = true
+    root.popupOpen = false
+  }
+
+  function copyTrack(track) {
+    if (!track || !track.title) return
+    var text = track.artist ? (track.artist + " - " + track.title) : track.title
+    copyProcess.command = ["wl-copy", "--", text]
+    copyProcess.running = true
+    root.copied = true
+    copiedTimer.restart()
+  }
+
+  function loadHistory() {
+    if (root.pluginDir === "" || historyProcess.running) return
+    historyProcess.command = ["python3", root.pluginDir + "/scripts/recognize.py", "--history"]
+    historyProcess.running = true
+  }
+
+  Component.onCompleted: {
+    if (root.isPrimary) loadHistory()
+  }
+
+  Translations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
+  }
+
+  Timer {
+    id: copiedTimer
+    interval: 1500
+    repeat: false
+    onTriggered: root.copied = false
+  }
+
+  Process {
+    id: recognizeProcess
+    stdout: StdioCollector { id: recognizeStdout; waitForEnd: true }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: function(_exitCode) {
+      var wasCancelled = root._cancelled
+      var nextSource = root._pendingSource
+      root._cancelled = false
+      root._pendingSource = ""
+      root.listening = false
+
+      if (wasCancelled) {
+        if (nextSource !== "") root.startListening(nextSource)
+        return
+      }
+
+      try {
+        var parsed = JSON.parse(recognizeStdout.text || "{}")
+        if (parsed && parsed.ok && parsed.track) {
+          root.currentTrack = parsed.track
+          if (Array.isArray(parsed.history)) root.history = parsed.history
+          root.errorMessage = ""
+          root.popupOpen = true
+          return
+        }
+        root.errorMessage = (parsed && parsed.error) ? String(parsed.error) : "No matching song found"
+        root.popupOpen = true
+      } catch (e) {
+        root.errorMessage = "Could not parse SongRec output"
+        root.popupOpen = true
+      }
+    }
+  }
+
+  Process {
+    id: historyProcess
+    stdout: StdioCollector { id: historyStdout; waitForEnd: true }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: function(_exitCode) {
+      try {
+        var parsed = JSON.parse(historyStdout.text || "{}")
+        if (parsed && parsed.ok && Array.isArray(parsed.history)) {
+          root.history = parsed.history
+          if (!root.currentTrack && parsed.history.length > 0) {
+            root.currentTrack = parsed.history[0]
+          }
+        }
+      } catch (e) {}
+    }
+  }
+
+  Process {
+    id: launchProcess
+  }
+
+  Process {
+    id: copyProcess
+  }
+
+  Loader {
+    active: root.isPrimary
+    sourceComponent: Item {
+      IpcHandler {
+        target: "olol.songrec"
+        function listen(): string {
+          root.toggleListen("speakers")
+          return root.listening ? "listening" : "stopped"
+        }
+        function listenMic(): string {
+          root.toggleListen("mic")
+          return root.listening ? "listening" : "stopped"
+        }
+        function toggle(): string {
+          root.popupOpen = !root.popupOpen
+          return root.popupOpen ? "open" : "closed"
+        }
+        function state(): string {
+          return root.listening ? ("listening:" + root.listenSource) : "idle"
+        }
+      }
+    }
+  }
+
+  Loader {
+    active: root.isPrimary
+    sourceComponent: EdgeGlow {
+      active: root.listening
+      iconGlyph: root.listenSource === "mic" ? "󰍬" : "󰝚"
+      label: root.listenSource === "mic"
+        ? strings.t("status.listening.mic")
+        : strings.t("status.listening.speakers")
+    }
+  }
+
+  WidgetButton {
+    id: button
+    anchors.fill: parent
+    bar: root.bar
+    text: root.listening && root.listenSource === "mic" ? "󰍬" : "󰝚"
+    active: root.listening
+    tooltipText: root.listening
+      ? (root.listenSource === "mic"
+        ? strings.t("tooltip.listening.mic")
+        : strings.t("tooltip.listening.speakers"))
+      : strings.t("tooltip.idle")
+    onPressed: function(mouseButton) {
+      if (mouseButton === Qt.RightButton) {
+        root.toggleListen("speakers")
+      } else if (root.listening) {
+        root.cancelListening()
+      } else {
+        root.popupOpen = !root.popupOpen
+      }
+    }
+  }
+
+  PopupCard {
+    id: popup
+    anchorItem: root
+    bar: root.bar
+    owner: root
+    open: root.popupOpen
+    contentWidth: popup.fittedContentWidth(Style.space(332))
+    contentHeight: popup.fittedContentHeight(column.implicitHeight)
+
+    Column {
+      id: column
+      width: parent.width
+      spacing: Style.space(10)
+
+      // Header row with title + Speakers & Mic trigger buttons
+      Row {
+        id: headerRow
+        width: parent.width
+        spacing: Style.space(6)
+
+        Text {
+          id: titleText
+          textFormat: Text.PlainText
+          text: strings.t("title")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.max(0, headerRow.width - sourceRow.implicitWidth - headerRow.spacing)
+          elide: Text.ElideRight
+        }
+
+        Row {
+          id: sourceRow
+          spacing: Style.space(4)
+          anchors.verticalCenter: parent.verticalCenter
+
+          Button {
+            iconText: "󰕾"
+            text: strings.t("source.speakers")
+            tooltipText: strings.t("tooltip.speakers")
+            bordered: true
+            selected: root.listening && root.listenSource === "speakers"
+            onClicked: root.toggleListen("speakers")
+          }
+
+          Button {
+            iconText: "󰍬"
+            tooltipText: strings.t("tooltip.mic")
+            bordered: true
+            selected: root.listening && root.listenSource === "mic"
+            onClicked: root.toggleListen("mic")
+          }
+        }
+      }
+
+      // Error banner if recognition failed
+      BorderSurface {
+        visible: root.errorMessage !== ""
+        width: parent.width
+        height: errorText.implicitHeight + Style.space(12)
+        radius: Style.cornerRadius
+        color: Style.normalFillFor(Commons.Color.urgent, Commons.Color.urgent)
+        borderSpec: Border.controlSpec("normal", Commons.Color.urgent, Commons.Color.urgent)
+
+        Text {
+          id: errorText
+          textFormat: Text.PlainText
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          anchors.margins: Style.space(8)
+          text: root.errorMessage
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
+        }
+      }
+
+      // Current recognized song card
+      BorderSurface {
+        visible: root.currentTrack !== null
+        width: parent.width
+        height: trackCol.implicitHeight + Style.space(16)
+        radius: Style.cornerRadius
+        color: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+        borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
+
+        Column {
+          id: trackCol
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: parent.top
+          anchors.margins: Style.space(8)
+          spacing: Style.space(8)
+
+          Row {
+            width: parent.width
+            spacing: Style.space(10)
+
+            BorderSurface {
+              width: Style.space(60)
+              height: Style.space(60)
+              radius: Style.spacing.labelGap
+              color: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+              borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
+
+              SizedImage {
+                id: albumArt
+                anchors.fill: parent
+                anchors.margins: Style.space(2)
+                crop: true
+                cache: false
+                url: popup.visible && root.currentTrack && root.currentTrack.coverUrl ? root.currentTrack.coverUrl : ""
+                visible: String(url) !== ""
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.centerIn: parent
+                visible: albumArt.status !== Image.Ready
+                text: "󰝚"
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.displayLarge
+              }
+            }
+
+            Column {
+              width: Math.max(0, parent.width - Style.space(70))
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(2)
+
+              Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: root.currentTrack ? (root.currentTrack.title || "") : ""
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                font.bold: true
+                elide: Text.ElideRight
+              }
+
+              Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: root.currentTrack ? (root.currentTrack.artist || "") : ""
+                color: Qt.darker(Commons.Color.popups.text, 1.3)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                elide: Text.ElideRight
+                visible: text !== ""
+              }
+
+              Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: root.currentTrack ? (root.currentTrack.album || "") : ""
+                color: Qt.darker(Commons.Color.popups.text, 1.55)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                elide: Text.ElideRight
+                visible: text !== ""
+              }
+            }
+          }
+
+          Row {
+            width: parent.width
+            spacing: Style.space(6)
+
+            Button {
+              iconText: "󰐊"
+              text: strings.t("action.play")
+              bordered: true
+              selected: true
+              onClicked: root.openInYouTubeMusic(root.currentTrack)
+            }
+
+            Button {
+              iconText: "󰆏"
+              text: root.copied ? strings.t("action.copied") : strings.t("action.copy")
+              bordered: true
+              onClicked: root.copyTrack(root.currentTrack)
+            }
+          }
+        }
+      }
+
+      // Empty state when no track has been recognized yet
+      Text {
+        visible: root.currentTrack === null && root.errorMessage === ""
+        width: parent.width
+        textFormat: Text.PlainText
+        text: strings.t("status.empty")
+        color: Qt.darker(Commons.Color.popups.text, 1.4)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+        wrapMode: Text.WordWrap
+      }
+
+      // Recent history (skip index 0 if it's already shown as currentTrack)
+      Column {
+        visible: root.history.length > 1
+        width: parent.width
+        spacing: Style.space(4)
+
+        Text {
+          textFormat: Text.PlainText
+          text: strings.t("section.recent")
+          color: Qt.darker(Commons.Color.popups.text, 1.45)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+          font.bold: true
+        }
+
+        Repeater {
+          model: Math.min(4, Math.max(0, root.history.length - 1))
+
+          delegate: Row {
+            required property int index
+            readonly property var item: root.history[index + 1]
+            width: parent ? parent.width : 0
+            spacing: Style.space(6)
+
+            Text {
+              textFormat: Text.PlainText
+              text: item ? (item.title + (item.artist ? " · " + item.artist : "")) : ""
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideRight
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(0, parent.width - playRecentBtn.implicitWidth - parent.spacing)
+            }
+
+            Button {
+              id: playRecentBtn
+              iconText: "󰐊"
+              onClicked: root.openInYouTubeMusic(item)
+            }
+          }
+        }
+      }
+    }
+  }
+}
