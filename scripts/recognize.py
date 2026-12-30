@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import math
 import os
 import signal
 import subprocess
@@ -21,13 +22,32 @@ MAX_URL_LEN = 512
 _child_proc = None
 
 
-def _handle_term(signum, _frame):
-    global _child_proc
-    if _child_proc is not None and _child_proc.poll() is None:
+def _terminate_child(proc, timeout=1.5):
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        pgid = os.getpgid(proc.pid)
+    except OSError:
+        return
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
         try:
-            os.killpg(os.getpgid(_child_proc.pid), signal.SIGTERM)
+            os.killpg(pgid, signal.SIGKILL)
         except OSError:
             pass
+        try:
+            proc.wait(timeout=1)
+        except (subprocess.TimeoutExpired, OSError):
+            pass
+
+
+def _handle_term(signum, _frame):
+    _terminate_child(_child_proc, timeout=1.5)
     sys.exit(128 + signum)
 
 
@@ -49,24 +69,59 @@ def safe_https_url(value):
     return ""
 
 
+def _coerce_timestamp(value):
+    if isinstance(value, bool) or value is None:
+        return 0
+    if isinstance(value, int):
+        return value if value >= 0 else 0
+    if isinstance(value, float):
+        if math.isfinite(value) and value >= 0:
+            return int(value)
+        return 0
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return 0
+        try:
+            parsed = int(text)
+            return parsed if parsed >= 0 else 0
+        except ValueError:
+            try:
+                parsed_f = float(text)
+                if math.isfinite(parsed_f) and parsed_f >= 0:
+                    return int(parsed_f)
+            except ValueError:
+                pass
+    return 0
+
+
 def load_history():
     try:
-        if not HISTORY_FILE.exists() or HISTORY_FILE.is_symlink() or not HISTORY_FILE.is_file():
+        if HISTORY_FILE.is_symlink() or not HISTORY_FILE.exists() or not HISTORY_FILE.is_file():
             return []
         data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
         if not isinstance(data, list):
             return []
         result = []
-        for item in data[:MAX_HISTORY]:
-            if isinstance(item, dict) and item.get("title"):
+        for item in data:
+            if len(result) >= MAX_HISTORY:
+                break
+            if not isinstance(item, dict):
+                continue
+            try:
+                title = clamp_str(item.get("title", ""))
+                if not title:
+                    continue
                 result.append({
-                    "title": clamp_str(item.get("title", "")),
+                    "title": title,
                     "artist": clamp_str(item.get("artist", "")),
                     "album": clamp_str(item.get("album", "")),
                     "coverUrl": safe_https_url(item.get("coverUrl", "")),
                     "youtubeMusicUrl": safe_https_url(item.get("youtubeMusicUrl", "")),
-                    "timestamp": int(item.get("timestamp", 0)),
+                    "timestamp": _coerce_timestamp(item.get("timestamp", 0)),
                 })
+            except Exception:
+                continue
         return result
     except Exception:
         return []
@@ -74,10 +129,11 @@ def load_history():
 
 def save_history(items):
     tmp_path = None
+    fd = None
     try:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         if HISTORY_FILE.is_symlink():
-            return
+            return False
         payload = json.dumps(items[:MAX_HISTORY], ensure_ascii=False, indent=2)
         fd, tmp_path = tempfile.mkstemp(
             prefix=".songrec-history-",
@@ -87,19 +143,28 @@ def save_history(items):
         try:
             os.fchmod(fd, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fd = None
                 fh.write(payload)
                 fh.flush()
                 os.fsync(fh.fileno())
+            if HISTORY_FILE.is_symlink():
+                return False
             os.replace(tmp_path, HISTORY_FILE)
             tmp_path = None
+            return True
         finally:
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
             if tmp_path is not None:
                 try:
                     os.unlink(tmp_path)
                 except OSError:
                     pass
     except Exception:
-        pass
+        return False
 
 
 def resolve_device(source):
@@ -114,14 +179,27 @@ def resolve_device(source):
 
 
 def parse_songrec_json(raw_stdout):
-    # songrec may log info lines or print JSON; find the JSON object.
-    text = raw_stdout.strip()
-    start = text.find("{")
-    if start == -1:
+    # songrec may log info lines before/after JSON; scan '{' positions for a dict with "track".
+    if not isinstance(raw_stdout, str):
         return None
-    data = json.loads(text[start:])
-    track = data.get("track") if isinstance(data, dict) else None
-    if not isinstance(track, dict):
+    decoder = json.JSONDecoder()
+    pos = 0
+    track = None
+    while True:
+        start = raw_stdout.find("{", pos)
+        if start == -1:
+            break
+        try:
+            data, end = decoder.raw_decode(raw_stdout, start)
+        except json.JSONDecodeError:
+            pos = start + 1
+            continue
+        if isinstance(data, dict) and isinstance(data.get("track"), dict):
+            track = data["track"]
+            break
+        pos = end
+
+    if track is None:
         return None
 
     title = clamp_str(track.get("title", ""))
@@ -130,16 +208,22 @@ def parse_songrec_json(raw_stdout):
         return None
 
     album = ""
-    for section in track.get("sections", []) or []:
-        if isinstance(section, dict):
-            for meta in section.get("metadata", []) or []:
-                if isinstance(meta, dict) and meta.get("title") == "Album":
-                    album = clamp_str(meta.get("text", ""))
-                    break
-        if album:
-            break
+    sections = track.get("sections")
+    if isinstance(sections, list):
+        for section in sections:
+            if isinstance(section, dict):
+                metadata = section.get("metadata")
+                if isinstance(metadata, list):
+                    for meta in metadata:
+                        if isinstance(meta, dict) and meta.get("title") == "Album":
+                            album = clamp_str(meta.get("text", ""))
+                            break
+            if album:
+                break
 
-    images = track.get("images") or {}
+    images = track.get("images")
+    if not isinstance(images, dict):
+        images = {}
     cover_url = safe_https_url(images.get("coverarthq") or images.get("coverart") or "")
 
     query = quote_plus(f"{artist} {title}".strip())
@@ -169,7 +253,9 @@ def main():
         return 0
 
     if args.clear_history:
-        save_history([])
+        if not save_history([]):
+            print(json.dumps({"ok": False, "error": "Could not clear history"}, ensure_ascii=False))
+            return 0
         print(json.dumps({"ok": True, "history": []}, ensure_ascii=False))
         return 0
 
@@ -190,18 +276,7 @@ def main():
         )
         stdout, stderr = _child_proc.communicate(timeout=max(5, min(args.timeout, 45)))
     except subprocess.TimeoutExpired:
-        if _child_proc is not None:
-            try:
-                os.killpg(os.getpgid(_child_proc.pid), signal.SIGTERM)
-            except OSError:
-                pass
-            try:
-                _child_proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(os.getpgid(_child_proc.pid), signal.SIGKILL)
-                except OSError:
-                    pass
+        _terminate_child(_child_proc, timeout=2)
         print(json.dumps({"ok": False, "error": "No song recognized (timed out)"}, ensure_ascii=False))
         return 0
     except FileNotFoundError:
@@ -210,6 +285,8 @@ def main():
     except Exception as exc:
         print(json.dumps({"ok": False, "error": clamp_str(str(exc))}, ensure_ascii=False))
         return 0
+    finally:
+        _child_proc = None
 
     try:
         track = parse_songrec_json(stdout)

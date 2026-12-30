@@ -37,13 +37,31 @@ BarWidget {
     if (root.listening) {
       if (root.listenSource === targetSource) {
         cancelListening()
-      } else {
-        root._pendingSource = targetSource
-        cancelListening()
+        return false
       }
-      return
+      if (!recognizeProcess.running && !root._cancelled) {
+        startListening(targetSource)
+        return root.listening
+      }
+      root._pendingSource = targetSource
+      root._cancelled = true
+      root.listenSource = targetSource
+      root.errorMessage = ""
+      root.popupOpen = false
+      if (recognizeProcess.running) recognizeProcess.running = false
+      return true
+    }
+    if (root._cancelled) {
+      if (root.pluginDir === "") return false
+      root._pendingSource = targetSource
+      root.listenSource = targetSource
+      root.errorMessage = ""
+      root.popupOpen = false
+      root.listening = true
+      return true
     }
     startListening(targetSource)
+    return root.listening
   }
 
   function startListening(source) {
@@ -66,6 +84,7 @@ BarWidget {
   }
 
   function cancelListening() {
+    root._pendingSource = ""
     if (!recognizeProcess.running) {
       root.listening = false
       return
@@ -79,16 +98,14 @@ BarWidget {
     if (!track || !track.youtubeMusicUrl) return
     var url = String(track.youtubeMusicUrl)
     if (url.indexOf("https://") !== 0) return
-    launchProcess.command = ["omarchy-launch-webapp", url]
-    launchProcess.running = true
+    Quickshell.execDetached(["omarchy-launch-webapp", url])
     root.popupOpen = false
   }
 
   function copyTrack(track) {
     if (!track || !track.title) return
     var text = track.artist ? (track.artist + " - " + track.title) : track.title
-    copyProcess.command = ["wl-copy", "--", text]
-    copyProcess.running = true
+    Quickshell.execDetached(["wl-copy", "--", text])
     root.copied = true
     copiedTimer.restart()
   }
@@ -124,12 +141,18 @@ BarWidget {
       var nextSource = root._pendingSource
       root._cancelled = false
       root._pendingSource = ""
-      root.listening = false
 
       if (wasCancelled) {
-        if (nextSource !== "") root.startListening(nextSource)
+        if (nextSource !== "") {
+          root.startListening(nextSource)
+          if (!recognizeProcess.running) root.listening = false
+        } else {
+          root.listening = false
+        }
         return
       }
+
+      root.listening = false
 
       try {
         var parsed = JSON.parse(recognizeStdout.text || "{}")
@@ -140,10 +163,10 @@ BarWidget {
           root.popupOpen = true
           return
         }
-        root.errorMessage = (parsed && parsed.error) ? String(parsed.error) : "No matching song found"
+        root.errorMessage = (parsed && parsed.error) ? String(parsed.error) : strings.t("error.no_match")
         root.popupOpen = true
       } catch (e) {
-        root.errorMessage = "Could not parse SongRec output"
+        root.errorMessage = strings.t("error.parse_output")
         root.popupOpen = true
       }
     }
@@ -166,26 +189,16 @@ BarWidget {
     }
   }
 
-  Process {
-    id: launchProcess
-  }
-
-  Process {
-    id: copyProcess
-  }
-
   Loader {
     active: root.isPrimary
     sourceComponent: Item {
       IpcHandler {
         target: "inaolol.songrec"
         function listen(): string {
-          root.toggleListen("speakers")
-          return root.listening ? "listening" : "stopped"
+          return root.toggleListen("speakers") ? "listening" : "stopped"
         }
         function listenMic(): string {
-          root.toggleListen("mic")
-          return root.listening ? "listening" : "stopped"
+          return root.toggleListen("mic") ? "listening" : "stopped"
         }
         function toggle(): string {
           root.popupOpen = !root.popupOpen
