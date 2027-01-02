@@ -1,9 +1,11 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Pipewire
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "OutputDevice.js" as OutputDevice
 
 BarWidget {
   id: root
@@ -27,6 +29,36 @@ BarWidget {
   property bool copied: false
   property bool _cancelled: false
   property string _pendingSource: ""
+
+  readonly property var defaultSink: PulseAudio.defaultSink
+  readonly property var defaultPort: PulseAudio.defaultPort
+  readonly property string outputKind: {
+    if (root.defaultSink && root.defaultSink.ready) {
+      return OutputDevice.classifyOutput(root.defaultSink, root.defaultPort)
+    }
+    return OutputDevice.classifyOutput(root.defaultSink, root.defaultPort)
+  }
+  readonly property string outputIcon: OutputDevice.outputIconFor(root.outputKind)
+  readonly property string outputLabel: root.outputKind === "bluetooth"
+    ? strings.t("source.bluetooth")
+    : (root.outputKind === "headphones"
+      ? strings.t("source.headphones")
+      : strings.t("source.speakers"))
+  readonly property string outputTooltip: root.outputKind === "bluetooth"
+    ? strings.t("tooltip.bluetooth")
+    : (root.outputKind === "headphones"
+      ? strings.t("tooltip.headphones")
+      : strings.t("tooltip.speakers"))
+  readonly property string outputListeningLabel: root.outputKind === "bluetooth"
+    ? strings.t("status.listening.bluetooth")
+    : (root.outputKind === "headphones"
+      ? strings.t("status.listening.headphones")
+      : strings.t("status.listening.speakers"))
+  readonly property string outputListeningTooltip: root.outputKind === "bluetooth"
+    ? strings.t("tooltip.listening.bluetooth")
+    : (root.outputKind === "headphones"
+      ? strings.t("tooltip.listening.headphones")
+      : strings.t("tooltip.listening.speakers"))
 
   function close() {
     popupOpen = false
@@ -125,6 +157,10 @@ BarWidget {
     directory: Qt.resolvedUrl("i18n")
   }
 
+  PwObjectTracker {
+    objects: root.defaultSink ? [root.defaultSink] : []
+  }
+
   Timer {
     id: copiedTimer
     interval: 1500
@@ -215,10 +251,10 @@ BarWidget {
     active: root.isPrimary
     sourceComponent: EdgeGlow {
       active: root.listening
-      iconGlyph: root.listenSource === "mic" ? "󰍬" : "󰝚"
+      iconGlyph: root.listenSource === "mic" ? "󰍬" : root.outputIcon
       label: root.listenSource === "mic"
         ? strings.t("status.listening.mic")
-        : strings.t("status.listening.speakers")
+        : root.outputListeningLabel
     }
   }
 
@@ -231,7 +267,7 @@ BarWidget {
     tooltipText: root.listening
       ? (root.listenSource === "mic"
         ? strings.t("tooltip.listening.mic")
-        : strings.t("tooltip.listening.speakers"))
+        : root.outputListeningTooltip)
       : strings.t("tooltip.idle")
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) {
@@ -283,9 +319,9 @@ BarWidget {
           anchors.verticalCenter: parent.verticalCenter
 
           Button {
-            iconText: "󰕾"
-            text: strings.t("source.speakers")
-            tooltipText: strings.t("tooltip.speakers")
+            iconText: root.outputIcon
+            text: root.outputLabel
+            tooltipText: root.outputTooltip
             bordered: true
             selected: root.listening && root.listenSource === "speakers"
             onClicked: root.toggleListen("speakers")
@@ -441,7 +477,7 @@ BarWidget {
         visible: root.currentTrack === null && root.errorMessage === ""
         width: parent.width
         textFormat: Text.PlainText
-        text: strings.t("status.empty")
+        text: strings.t("status.empty").arg(root.outputLabel)
         color: Qt.darker(Commons.Color.popups.text, 1.4)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption

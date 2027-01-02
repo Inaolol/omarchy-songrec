@@ -45,7 +45,7 @@ Press `Alt + M` once to start listening on your speakers, and press it again to 
 
 The icon lives in the collapsible tray (`<`) by default so it stays out of the way until you need it. To keep it visible on the main bar instead, run `omarchy bar move inaolol.songrec --section right`.
 
-- **Left-click the bar icon.** Open or close the popup card. Inside the popup, click **Speakers** to listen to system audio or the **Microphone** icon to listen to your mic.
+- **Left-click the bar icon.** Open or close the popup card. Inside the popup, click the system-audio button (automatically shown as **Speakers**, **Headphones**, or **Bluetooth** to match your active output) or the **Microphone** icon to listen to your mic.
 - **Right-click the bar icon.** Start or cancel listening on system audio without opening the popup first.
 - **Play.** Launches `https://music.youtube.com/search?q=<artist>+<title>` through `omarchy-launch-webapp`.
 - **Copy.** Copies `Artist - Title` to the Wayland clipboard.

@@ -90,6 +90,20 @@ class TestQmlReliabilityContracts(unittest.TestCase):
         self.assertIn('return root.toggleListen("speakers") ? "listening" : "stopped"', self.bar_widget_src)
         self.assertIn('return root.toggleListen("mic") ? "listening" : "stopped"', self.bar_widget_src)
 
+    def test_dynamic_output_device_wiring(self):
+        self.assertTrue((REPO_ROOT / "OutputDevice.js").is_file())
+        self.assertIn("import Quickshell.Services.Pipewire", self.bar_widget_src)
+        self.assertIn('import "OutputDevice.js" as OutputDevice', self.bar_widget_src)
+        self.assertIn("PwObjectTracker", self.bar_widget_src)
+        for prop in (
+            "root.outputIcon",
+            "root.outputLabel",
+            "root.outputTooltip",
+            "root.outputListeningLabel",
+            "root.outputListeningTooltip",
+        ):
+            self.assertIn(prop, self.bar_widget_src)
+
 
 if __name__ == "__main__":
     unittest.main()
